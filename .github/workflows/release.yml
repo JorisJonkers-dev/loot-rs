@@ -120,7 +120,7 @@ jobs:
   # ghcr.io/jorisjonkers-dev/loot-rs:<version>-<target> for x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc and
   # universal-apple-darwin. The Linux and Windows binaries are built on their own runners in parallel (`build`); the
   # macOS archive is the one `macos-asset` builds and checks. `packages` packs the three archives
-  # (scripts/release-packages.sh), refuses to move a tag that already exists, pushes each as one OCI artifact, attests
+  # (scripts/release-packages.sh), keeps a tag that already exists as it is, pushes each missing one as one OCI artifact, attests
   # each digest in the registry and pulls each by digest anonymously to check its archive SHA-256, so a package that is
   # not public fails the release. The repository variable LOOT_RS_FIRST_PACKAGE_PUSH=true skips only that pull, for the
   # first push of a new package (ghcr.io creates it private; make it public, then remove the variable).
@@ -191,6 +191,12 @@ jobs:
         with:
           ref: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
           persist-credentials: false
+      # The packing script comes from the commit this workflow runs from: an older tag being completed has none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: workflow-scripts
+          sparse-checkout: scripts
+          persist-credentials: false
       - name: Install oras
         # The repository allows only listed actions, so oras comes from its release, checked by SHA-256.
         env:
@@ -212,7 +218,7 @@ jobs:
           IN: ${{ runner.temp }}/packages-in
         run: |
           set -euo pipefail
-          scripts/release-packages.sh "$IN" "$OUT" LICENSE
+          workflow-scripts/scripts/release-packages.sh "$IN" "$OUT" LICENSE
       - name: Push the packages
         id: push
         env:
@@ -230,18 +236,23 @@ jobs:
               universal-apple-darwin) echo loot-rs-universal-apple-darwin.tar.gz ;;
             esac
           }
+          short_of() { case "$1" in *linux*) echo linux ;; *windows*) echo windows ;; *darwin*) echo macos ;; esac; }
           echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          # A published tag is never moved (ADR-0017). Refuse before anything is pushed, so a release cannot half land.
-          for target in "${targets[@]}"; do
-            ref="ghcr.io/jorisjonkers-dev/loot-rs:${VERSION}-${target}"
-            if oras resolve "$ref" >/dev/null 2>&1; then
-              echo "::error::${ref} already exists; a published tag is never moved" >&2
-              exit 1
-            fi
-          done
+          # A published tag is never moved (ADR-0017). A tag that already exists (an earlier release pushed only some
+          # platforms, or a run is repeated) is kept as it is: its digest and its archive's SHA-256 are read from the
+          # registry, it is not attested again, and only the missing tags are pushed.
           for target in "${targets[@]}"; do
             archive="$(archive_of "$target")"
             ref="ghcr.io/jorisjonkers-dev/loot-rs:${VERSION}-${target}"
+            if digest="$(oras resolve "$ref" 2>/dev/null)"; then
+              manifest="$(oras manifest fetch "ghcr.io/jorisjonkers-dev/loot-rs@${digest}")"
+              test "$(jq -r '.layers[0].annotations["org.opencontainers.image.title"]' <<<"$manifest")" = "$archive"
+              printf '%s' "$digest" > "$OUT/${target}.digest"
+              jq -r '.layers[0].digest | ltrimstr("sha256:")' <<<"$manifest" > "$OUT/${target}.sha256"
+              echo "new_$(short_of "$target")=false" >> "$GITHUB_OUTPUT"
+              echo "kept $ref $digest (already published)"
+              continue
+            fi
             (cd "$OUT" && oras push "$ref" "$archive" \
               --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
               --annotation "org.opencontainers.image.revision=${REVISION}" \
@@ -249,6 +260,7 @@ jobs:
             digest="$(oras resolve "$ref")"
             printf '%s' "$digest" > "$OUT/${target}.digest"
             sha256sum "$OUT/$archive" | awk '{print $1}' > "$OUT/${target}.sha256"
+            echo "new_$(short_of "$target")=true" >> "$GITHUB_OUTPUT"
             echo "pushed $ref $digest"
           done
           {
@@ -257,18 +269,21 @@ jobs:
             echo "digest_macos=$(cat "$OUT/universal-apple-darwin.digest")"
           } >> "$GITHUB_OUTPUT"
       - name: Attest Linux package
+        if: ${{ steps.push.outputs.new_linux == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/jorisjonkers-dev/loot-rs
           subject-digest: ${{ steps.push.outputs.digest_linux }}
           push-to-registry: true
       - name: Attest Windows package
+        if: ${{ steps.push.outputs.new_windows == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/jorisjonkers-dev/loot-rs
           subject-digest: ${{ steps.push.outputs.digest_windows }}
           push-to-registry: true
       - name: Attest macOS package
+        if: ${{ steps.push.outputs.new_macos == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/jorisjonkers-dev/loot-rs
@@ -429,6 +444,12 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
+      # The packing script comes from the commit this workflow runs from: an older tag being completed has none.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: workflow-scripts
+          sparse-checkout: scripts
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: package-*
@@ -438,7 +459,7 @@ jobs:
           IN: ${{ runner.temp }}/packages-in
         run: |
           set -euo pipefail
-          scripts/release-packages.sh "$IN" "$OUT" LICENSE
+          workflow-scripts/scripts/release-packages.sh "$IN" "$OUT" LICENSE
       - name: Print what would be pushed
         run: |
           set -euo pipefail
