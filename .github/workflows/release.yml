@@ -116,19 +116,69 @@ jobs:
           git commit -am "chore(release): refresh the workspace lock entries"
           git push "https://x-access-token:${PUSH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${BRANCH}"
 
-  # The loot-rs program as an OCI package on ghcr.io, as the Toolbox's packages ADR decides:
-  # ghcr.io/jorisjonkers-dev/loot-rs:<version>-x86_64-unknown-linux-gnu. The archive (the binary and LICENSE)
-  # is built and checked before it is pushed, its digest is attested in the registry, and the job then pulls the
-  # digest anonymously and compares its SHA-256, so a package that is not public fails the release. The repository
-  # variable LOOT_RS_FIRST_PACKAGE_PUSH=true skips only that pull, for the first push of a new package (ghcr.io
-  # creates it private; make it public, then remove the variable).
-  packages:
+  # The program on ghcr.io as OCI packages, one per platform, as the Toolbox's packages ADR decides:
+  # ghcr.io/jorisjonkers-dev/loot-rs:<version>-<target> for x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc and
+  # universal-apple-darwin. The Linux and Windows binaries are built on their own runners in parallel (`build`); the
+  # macOS archive is the one `macos-asset` builds and checks. `packages` packs the three archives
+  # (scripts/release-packages.sh), refuses to move a tag that already exists, pushes each as one OCI artifact, attests
+  # each digest in the registry and pulls each by digest anonymously to check its archive SHA-256, so a package that is
+  # not public fails the release. The repository variable LOOT_RS_FIRST_PACKAGE_PUSH=true skips only that pull, for the
+  # first push of a new package (ghcr.io creates it private; make it public, then remove the variable).
+  build:
     needs: release-please
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.release-please.outputs.release_created == 'true') || (inputs.tag != '' && inputs.publish && !inputs.macos_only)) }}
+    # After a release is created from main, on a pull request that changes this workflow, and on a dispatch unless it
+    # is macOS only.
+    if: ${{ !cancelled() && !inputs.macos_only && (github.event_name != 'push' || needs.release-please.outputs.release_created == 'true') }}
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            binary: loot-rs
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: loot-rs.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || needs.release-please.outputs.tag_name || github.ref }}
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+          save-if: false
+      - name: Build loot-rs
+        shell: bash
+        env:
+          BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install
+          cargo build --locked --release
+          mkdir -p dist
+          cp "target/release/$BINARY" "dist/$BINARY"
+          # The contract is printed by the binary built on this runner, so the platform's build is exercised.
+          "dist/$BINARY" contracts --json >/dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 3
+
+  packages:
+    needs: [release-please, build, macos-asset]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.macos-asset.result == 'success' && ((github.event_name == 'push' && needs.release-please.outputs.release_created == 'true') || (inputs.tag != '' && inputs.publish && !inputs.macos_only)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: write # add the package reference to the release notes
+      contents: write # add the package references to the release notes
       packages: write
       id-token: write
       attestations: write
@@ -141,13 +191,6 @@ jobs:
         with:
           ref: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
-        with:
-          cache: true
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release
-          save-if: false
       - name: Install oras
         # The repository allows only listed actions, so oras comes from its release, checked by SHA-256.
         env:
@@ -160,19 +203,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/oras"
           tar -xzf "$RUNNER_TEMP/oras.tar.gz" -C "$RUNNER_TEMP/oras" oras
           echo "$RUNNER_TEMP/oras" >> "$GITHUB_PATH"
-      - name: Build the archive
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          path: ${{ runner.temp }}/packages-in
+      - name: Pack the archives
+        env:
+          IN: ${{ runner.temp }}/packages-in
         run: |
           set -euo pipefail
-          mise exec -- cargo build --locked --release
-          mkdir -p "$OUT/stage"
-          install -m 0755 target/release/loot-rs "$OUT/stage/loot-rs"
-          cp LICENSE "$OUT/stage/"
-          tar -czf "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" -C "$OUT/stage" .
-          tar -tzf "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" >/dev/null
-          rm -rf "$OUT/stage"
-          sha256sum "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" | awk '{print $1}' > "$OUT/sha256"
-          ls -l "$OUT"
-      - name: Push the package
+          scripts/release-packages.sh "$IN" "$OUT" LICENSE
+      - name: Push the packages
         id: push
         env:
           GITHUB_ACTOR: ${{ github.actor }}
@@ -181,38 +222,79 @@ jobs:
           # The commit the tag points at (the job checked the tag out), also when the workflow runs from main.
           REVISION="$(git rev-parse HEAD)"
           VERSION="${TAG_NAME#v}"
-          ref="ghcr.io/jorisjonkers-dev/loot-rs:${VERSION}-x86_64-unknown-linux-gnu"
+          targets=(x86_64-unknown-linux-gnu x86_64-pc-windows-msvc universal-apple-darwin)
+          archive_of() {
+            case "$1" in
+              x86_64-unknown-linux-gnu) echo loot-rs-x86_64-unknown-linux-gnu.tar.gz ;;
+              x86_64-pc-windows-msvc) echo loot-rs-x86_64-pc-windows-msvc.zip ;;
+              universal-apple-darwin) echo loot-rs-universal-apple-darwin.tar.gz ;;
+            esac
+          }
           echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          (cd "$OUT" && oras push "$ref" loot-rs-x86_64-unknown-linux-gnu.tar.gz \
-            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --annotation "org.opencontainers.image.revision=${REVISION}" \
-            --annotation "org.opencontainers.image.licenses=GPL-3.0-only")
-          digest="$(oras resolve "$ref")"
-          printf '%s' "$digest" > "$OUT/digest"
-          echo "pushed $ref $digest"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: Attest the package
+          # A published tag is never moved (ADR-0017). Refuse before anything is pushed, so a release cannot half land.
+          for target in "${targets[@]}"; do
+            ref="ghcr.io/jorisjonkers-dev/loot-rs:${VERSION}-${target}"
+            if oras resolve "$ref" >/dev/null 2>&1; then
+              echo "::error::${ref} already exists; a published tag is never moved" >&2
+              exit 1
+            fi
+          done
+          for target in "${targets[@]}"; do
+            archive="$(archive_of "$target")"
+            ref="ghcr.io/jorisjonkers-dev/loot-rs:${VERSION}-${target}"
+            (cd "$OUT" && oras push "$ref" "$archive" \
+              --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+              --annotation "org.opencontainers.image.revision=${REVISION}" \
+              --annotation "org.opencontainers.image.licenses=GPL-3.0-only")
+            digest="$(oras resolve "$ref")"
+            printf '%s' "$digest" > "$OUT/${target}.digest"
+            sha256sum "$OUT/$archive" | awk '{print $1}' > "$OUT/${target}.sha256"
+            echo "pushed $ref $digest"
+          done
+          {
+            echo "digest_linux=$(cat "$OUT/x86_64-unknown-linux-gnu.digest")"
+            echo "digest_windows=$(cat "$OUT/x86_64-pc-windows-msvc.digest")"
+            echo "digest_macos=$(cat "$OUT/universal-apple-darwin.digest")"
+          } >> "$GITHUB_OUTPUT"
+      - name: Attest Linux package
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/jorisjonkers-dev/loot-rs
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ steps.push.outputs.digest_linux }}
           push-to-registry: true
-      # The attestation above is pushed with the login of the push step; the pull below is anonymous.
+      - name: Attest Windows package
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/jorisjonkers-dev/loot-rs
+          subject-digest: ${{ steps.push.outputs.digest_windows }}
+          push-to-registry: true
+      - name: Attest macOS package
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/jorisjonkers-dev/loot-rs
+          subject-digest: ${{ steps.push.outputs.digest_macos }}
+          push-to-registry: true
+      # The attestations above push to the registry with the login of the push step; the pull below is anonymous.
       - name: Log out of the registry
         run: oras logout ghcr.io
-      - name: Verify the package is public
+      - name: Verify the packages are public
         if: ${{ vars.LOOT_RS_FIRST_PACKAGE_PUSH != 'true' }}
         run: |
           set -euo pipefail
-          digest="$(cat "$OUT/digest")"
-          sha="$(cat "$OUT/sha256")"
-          rm -rf "$OUT/pull"
-          mkdir -p "$OUT/pull"
-          oras pull "ghcr.io/jorisjonkers-dev/loot-rs@${digest}" -o "$OUT/pull"
-          pulled="$(sha256sum "$OUT/pull/loot-rs-x86_64-unknown-linux-gnu.tar.gz" | awk '{print $1}')"
-          echo "pulled $pulled (expected $sha)"
-          test "$pulled" = "$sha"
-      - name: Record the package reference
+          check() {
+            local target="$1" archive="$2" digest sha dir pulled
+            digest="$(cat "$OUT/${target}.digest")"
+            sha="$(cat "$OUT/${target}.sha256")"
+            dir="$(mktemp -d)"
+            oras pull "ghcr.io/jorisjonkers-dev/loot-rs@${digest}" -o "$dir"
+            pulled="$(sha256sum "$dir/$archive" | awk '{print $1}')"
+            echo "$target: pulled $pulled (expected $sha)"
+            test "$pulled" = "$sha"
+          }
+          check x86_64-unknown-linux-gnu loot-rs-x86_64-unknown-linux-gnu.tar.gz
+          check x86_64-pc-windows-msvc loot-rs-x86_64-pc-windows-msvc.zip
+          check universal-apple-darwin loot-rs-universal-apple-darwin.tar.gz
+      - name: Record the package references
         run: |
           set -euo pipefail
           VERSION="${TAG_NAME#v}"
@@ -222,7 +304,9 @@ jobs:
             echo
             echo "| Name | Tag | Digest | Archive SHA-256 |"
             echo "| --- | --- | --- | --- |"
-            echo "| ghcr.io/jorisjonkers-dev/loot-rs | ${VERSION}-x86_64-unknown-linux-gnu | $(cat "$OUT/digest") | $(cat "$OUT/sha256") |"
+            for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc universal-apple-darwin; do
+              echo "| ghcr.io/jorisjonkers-dev/loot-rs | ${VERSION}-${target} | $(cat "$OUT/${target}.digest") | $(cat "$OUT/${target}.sha256") |"
+            done
           } > "$summary"
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
           notes="$(mktemp)"
@@ -305,6 +389,13 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "out/$ASSET" -C out/stage .
           rm -rf out/stage
           (cd out && shasum -a 256 "$ASSET" > "$ASSET.sha256" && cat "$ASSET.sha256")
+      - name: Keep the package archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: package-universal-apple-darwin
+          path: out/${{ env.ASSET }}
+          if-no-files-found: error
+          retention-days: 3
       - name: Attest build provenance
         if: ${{ env.PUBLISH == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -321,41 +412,39 @@ jobs:
           path: out/
           retention-days: 7
 
-  # On a pull request that changes this workflow: build the archive from the checked-out source and print what a
-  # release would push, without logging in to a registry and without any write permission.
+  # On a pull request that changes this workflow, and on a dispatch that is not a publish: pack the same three archives
+  # from the same builds and print what a release would push, without logging in to a registry and without any write
+  # permission.
   packages-dry-run:
-    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !(inputs.tag != '' && inputs.publish)) }}
+    needs: [build, macos-asset]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.macos-asset.result == 'success' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !(inputs.tag != '' && inputs.publish))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      OUT: packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          cache: true
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          shared-key: release
-          save-if: false
-      - name: Build the archive
+          pattern: package-*
+          path: ${{ runner.temp }}/packages-in
+      - name: Pack the archives
         env:
-          OUT: packages
+          IN: ${{ runner.temp }}/packages-in
         run: |
           set -euo pipefail
-          mise exec -- cargo build --locked --release
-          mkdir -p "$OUT/stage"
-          install -m 0755 target/release/loot-rs "$OUT/stage/loot-rs"
-          cp LICENSE "$OUT/stage/"
-          tar -czf "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" -C "$OUT/stage" .
-          tar -tzf "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" >/dev/null
+          scripts/release-packages.sh "$IN" "$OUT" LICENSE
       - name: Print what would be pushed
-        env:
-          OUT: packages
         run: |
           set -euo pipefail
-          echo "Would push: ghcr.io/jorisjonkers-dev/loot-rs:0.0.0-dry-run-x86_64-unknown-linux-gnu"
-          echo "Archive SHA-256: $(sha256sum "$OUT/loot-rs-x86_64-unknown-linux-gnu.tar.gz" | awk '{print $1}')"
+          for archive in loot-rs-x86_64-unknown-linux-gnu.tar.gz loot-rs-x86_64-pc-windows-msvc.zip loot-rs-universal-apple-darwin.tar.gz; do
+            target="${archive#loot-rs-}"
+            target="${target%.tar.gz}"
+            target="${target%.zip}"
+            echo "Would push: ghcr.io/jorisjonkers-dev/loot-rs:0.0.0-dry-run-${target} ($archive, SHA-256 $(sha256sum "$OUT/$archive" | awk '{print $1}'))"
+          done
