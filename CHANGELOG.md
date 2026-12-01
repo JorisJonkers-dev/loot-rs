@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.11.0...v0.11.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **release:** complete an older tag's packages: script from the workflow's commit, existing tags kept ([#127](https://github.com/JorisJonkers-dev/loot-rs/issues/127)) ([0deacd2](https://github.com/JorisJonkers-dev/loot-rs/commit/0deacd225d34d5a0723109689b7d8bac48c58ec6))
+
 ## [0.11.0](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.10.0...v0.11.0) (2026-11-28)
 
 
