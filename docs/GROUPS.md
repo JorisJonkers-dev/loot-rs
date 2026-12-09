@@ -18,6 +18,17 @@ order you give it disagrees with those hints.
 The text of a finding is the same in both modes; only its severity changes. Requirements (`req`), incompatibilities
 (`inc`) and load-after (`after`) violations are always hard.
 
+## Masters and non-masters
+
+A plugin with the master flag (an `.esm`, or an `.esp` whose header sets the flag) loads before every plugin without
+it, whatever their groups: LOOT sorts the two kinds in separate graphs and joins them, masters first. A group
+relation between a master and a non-master is therefore never a rule, and neither `check` nor `sort` reports one: a
+master in `default` that loads before a non-master in `Fixes` is in its right place. Group order is checked among the
+masters, and among the non-masters. Tests: `a_master_in_a_later_group_loads_before_non_masters_without_a_group_note`,
+`group_order_is_still_checked_among_non_masters`, `group_order_is_still_checked_among_masters` and
+`masters_in_default_before_fixes_and_early_non_masters_get_no_group_note` in `src/check_tests.rs`;
+`a_master_in_a_later_group_is_no_dropped_group_rule_and_gets_no_note` in `src/api_tests.rs`.
+
 ## Why soft is the default
 
 In LOOT a group edge is a preference that yields. LOOT drops a group edge when it would contradict a master
