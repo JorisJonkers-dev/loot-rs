@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.2](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.11.1...v0.11.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **check:** compare group order only between plugins of the same master kind ([#138](https://github.com/JorisJonkers-dev/loot-rs/issues/138)) ([46a0092](https://github.com/JorisJonkers-dev/loot-rs/commit/46a009229a592c8a3738db7d9e37bb0761eee154))
+* **deps:** move serde_json to 1.0.157 for RUSTSEC-2026-0649, -0650 and -0659 ([#133](https://github.com/JorisJonkers-dev/loot-rs/issues/133)) ([002df7b](https://github.com/JorisJonkers-dev/loot-rs/commit/002df7b81c9dd6415848a12fdd584eca5c063a66))
+* **deps:** update serde_json to 1.0.157 for RUSTSEC-2026-0649, -0650 and -0659 ([#134](https://github.com/JorisJonkers-dev/loot-rs/issues/134)) ([3f0ffc5](https://github.com/JorisJonkers-dev/loot-rs/commit/3f0ffc5999fdc3924d9310bfbace5ea1d1bd53cc))
+
 ## [0.11.1](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.11.0...v0.11.1) (2026-12-01)
 
 
