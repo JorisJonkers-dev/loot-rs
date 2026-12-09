@@ -9,7 +9,9 @@
 //!   the plugin is a load-after violation (hard),
 //! * `inc` files that are present are reported (hard),
 //! * `after` plugins that load after the plugin are reported (hard),
-//! * group relations are checked pairwise (soft unless [`Options::strict_groups`]).
+//! * group relations are checked pairwise (soft unless [`Options::strict_groups`]), between plugins on the same side
+//!   of the master partition only: a plugin with the master flag loads before every plugin without it whatever
+//!   their groups, as in LOOT, so a group relation between the two kinds says nothing.
 //!
 //! An item whose condition cannot be evaluated (an unsupported function, an unreadable
 //! directory) is not applied; a [`FindingKind::Unsupported`] or [`FindingKind::ConditionError`]
@@ -279,6 +281,9 @@ struct Run<'a> {
     installed: Vec<(usize, &'a str)>,
     /// The group of each slot of the load order (by position; slots that are not installed have `default`).
     groups_of: Vec<String>,
+    /// Whether each slot of the load order has the master flag (by position; `false` when not installed or the
+    /// header cannot be read).
+    masters: Vec<bool>,
     /// Languages for message text, most wanted first.
     languages: &'a [String],
 }
@@ -367,7 +372,13 @@ impl Run<'_> {
         };
         // Whether `group` loads after each other group (and not the reverse), once per group name.
         let mut verdicts: HashMap<&str, bool> = HashMap::new();
-        for &(other_index, other_name) in self.installed.iter().filter(|(at, _)| *at > index) {
+        let master = self.masters[index];
+        // Masters load before every non-master whatever their groups, so only plugins of the same kind are compared.
+        let later = self
+            .installed
+            .iter()
+            .filter(|(at, _)| *at > index && self.masters[*at] == master);
+        for &(other_index, other_name) in later {
             let other_group = &self.groups_of[other_index];
             let violated = *verdicts.entry(other_group.as_str()).or_insert_with(|| {
                 let reverse = self
@@ -470,6 +481,7 @@ pub fn run_with_languages(
         .map(|(index, slot)| (index, slot.name.as_str()))
         .collect();
     let mut groups_of = vec![DEFAULT_GROUP.to_string(); env.slots().len()];
+    let mut masters = vec![false; env.slots().len()];
     let mut matched: HashMap<usize, Vec<&PluginEntry>> = HashMap::new();
     for &(index, name) in &installed {
         let entries: Vec<&PluginEntry> = metadata.entries_for(name);
@@ -478,6 +490,7 @@ pub fn run_with_languages(
             .find_map(|entry| entry.group.clone())
             .unwrap_or_else(|| DEFAULT_GROUP.to_string());
         groups_of[index] = group;
+        masters[index] = env.is_master(name);
         matched.insert(index, entries);
     }
     let run = Run {
@@ -492,6 +505,7 @@ pub fn run_with_languages(
             .collect(),
         installed: installed.clone(),
         groups_of,
+        masters,
     };
     for (index, name) in installed {
         report

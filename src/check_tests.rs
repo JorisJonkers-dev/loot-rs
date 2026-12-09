@@ -520,3 +520,102 @@ fn an_ordinary_plugin_still_gets_a_group_order_note_when_another_is_fixed() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].kind, FindingKind::GroupOrder);
 }
+
+/// Groups as in the masterlist: `Early` and `Fixes` load before `default`.
+const PARTITION: &str = r"
+groups:
+  - name: Early
+  - name: Fixes
+    after: [Early]
+  - name: default
+    after: [Fixes]
+  - name: Late
+    after: [default]
+plugins:
+  - {name: 'EarlyFix.esp', group: Early}
+  - {name: 'Fix.esp', group: Fixes}
+  - {name: 'MasterFix.esm', group: Fixes}
+  - {name: 'LateMaster.esm', group: Late}
+";
+
+#[test]
+fn a_master_in_a_later_group_loads_before_non_masters_without_a_group_note() {
+    covers(&[ids::groups::behaviour::MASTER_PARTITION]);
+    let (report, _dir) = check(
+        PARTITION,
+        &["LateMaster.esm", "Fix.esp", "EarlyFix.esp"],
+        "LateMaster.esm\nEarlyFix.esp\nFix.esp\n",
+        true,
+    );
+    assert_eq!(plugin(&report, "LateMaster.esm").findings, []);
+    assert_eq!(report.findings().count(), 0);
+}
+
+#[test]
+fn group_order_is_still_checked_among_non_masters() {
+    covers(&[ids::groups::behaviour::MASTER_PARTITION]);
+    let (report, _dir) = check(
+        PARTITION,
+        &["Main.esm", "Fix.esp", "EarlyFix.esp"],
+        "Main.esm\nFix.esp\nEarlyFix.esp\n",
+        false,
+    );
+    assert_eq!(plugin(&report, "Main.esm").findings, []);
+    let fix = &plugin(&report, "Fix.esp").findings;
+    assert_eq!(fix.len(), 1);
+    assert_eq!(
+        fix[0].text,
+        "(group \"Fixes\") loads before EarlyFix.esp (group \"Early\"), but \"Fixes\" loads after \"Early\""
+    );
+}
+
+#[test]
+fn group_order_is_still_checked_among_masters() {
+    covers(&[ids::groups::behaviour::MASTER_PARTITION]);
+    let (report, _dir) = check(
+        PARTITION,
+        &["LateMaster.esm", "MasterFix.esm", "Fix.esp"],
+        "LateMaster.esm\nMasterFix.esm\nFix.esp\n",
+        false,
+    );
+    let late = &plugin(&report, "LateMaster.esm").findings;
+    assert_eq!(late.len(), 1, "only the master MasterFix.esm, not Fix.esp");
+    assert!(late[0].text.contains("MasterFix.esm"));
+}
+
+/// The shape of a real profile: masters in `default` (one of them an `.esp` with the master flag) load before
+/// non-masters in `Fixes` and `Early`, and non-masters in `default` after those. No group note at all.
+#[test]
+fn masters_in_default_before_fixes_and_early_non_masters_get_no_group_note() {
+    covers(&[ids::groups::behaviour::MASTER_PARTITION]);
+    let (dir, env) = game(
+        &[
+            "Base.esm",
+            "Landscape.esm",
+            "Fix.esp",
+            "EarlyFix.esp",
+            "Plain.esp",
+        ],
+        "Base.esm\nLandscape.esm\nFlagged.esp\nFix.esp\nEarlyFix.esp\nPlain.esp\n",
+    );
+    dir.file(
+        "Data/Flagged.esp",
+        &crate::plugin::synthetic_plugin(crate::plugin::FLAG_ESM, &[], None),
+    );
+    let metadata = parse(PARTITION).expect("masterlist parses");
+    let options = Options {
+        strict_groups: true,
+        ..Options::default()
+    };
+    let report = run(&metadata, &env, options);
+    assert_eq!(
+        report
+            .findings()
+            .map(|f| f.text.clone())
+            .collect::<Vec<_>>(),
+        [
+            "(group \"Fixes\") loads before EarlyFix.esp (group \"Early\"), but \"Fixes\" loads after \"Early\""
+        ],
+        "only the pair of non-masters out of group order is noted"
+    );
+}

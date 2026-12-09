@@ -403,12 +403,15 @@ fn the_exit_code_is_0_without_and_1_with_a_hard_violation_and_group_findings_nee
     assert_eq!(check(&clean, &plugins, &fixture.data(), &[]).code, 0);
     let broken = fixture.masterlist("plugins:\n  - name: A.esp\n    req: ['Gone.esp']\n");
     assert_eq!(check(&broken, &plugins, &fixture.data(), &[]).code, 1);
+    // A group relation counts between two plugins of the same kind only: a master always loads before a non-master.
+    fixture.plugin("B.esp", &[]);
+    let three = fixture.plugins_txt("FalloutNV.esm\nA.esp\nB.esp\n");
     let groups = fixture.masterlist(
-        "groups:\n  - name: Late\n    after: [default]\nplugins:\n  - {name: FalloutNV.esm, group: Late}\n",
+        "groups:\n  - name: Late\n    after: [default]\nplugins:\n  - {name: A.esp, group: Late}\n",
     );
-    assert_eq!(check(&groups, &plugins, &fixture.data(), &[]).code, 0);
+    assert_eq!(check(&groups, &three, &fixture.data(), &[]).code, 0);
     assert_eq!(
-        check(&groups, &plugins, &fixture.data(), &["--strict-groups"]).code,
+        check(&groups, &three, &fixture.data(), &["--strict-groups"]).code,
         1
     );
 }
