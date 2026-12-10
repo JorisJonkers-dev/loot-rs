@@ -2290,7 +2290,8 @@ struct Rules {
 }
 
 /// The edges `(earlier, later)` over the indices of `facts`: those that must hold (masters, `after`, `req`) and
-/// those that hold when they can (groups), the latter in an order that depends on names only.
+/// those that hold when they can (groups, between plugins with the same master flag only), the latter in an order
+/// that depends on names only.
 fn rules(env: &FsEnv, metadata: &Metadata, facts: &[Facts], warnings: &mut Vec<String>) -> Rules {
     let index_of: HashMap<String, usize> = facts
         .iter()
@@ -2369,7 +2370,12 @@ fn rules(env: &FsEnv, metadata: &Metadata, facts: &[Facts], warnings: &mut Vec<S
             continue;
         }
         for &earlier in &by_name {
-            if earlier != later && row[numbers[earlier]] {
+            // Masters and non-masters are sorted apart (masters first), so a group relation between the two kinds is
+            // never a rule.
+            if earlier != later
+                && facts[earlier].is_master == facts[later].is_master
+                && row[numbers[earlier]]
+            {
                 soft.push((earlier, later));
             }
         }

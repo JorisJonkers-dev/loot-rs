@@ -1,12 +1,13 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>JorisJonkers-dev/renovate-config"],
-  "description": "Cargo (the library and the separate fuzz workspace), mise.toml and the workflow pins. Rust crates are caret requirements and the exact versions live in Cargo.lock (update-lockfile); the fuzz crate has its own Cargo.lock.",
+  "description": "Cargo (the library and the separate fuzz workspace), mise.toml, the Rust toolchain and the workflow pins. Rust crates are caret requirements and the exact versions live in Cargo.lock (update-lockfile); the fuzz crate has its own Cargo.lock.",
   "includePaths": [
     "Cargo.toml",
     "Cargo.lock",
     "fuzz/**",
     "mise.toml",
+    "rust-toolchain.toml",
     ".github/workflows/**"
   ],
   "packageRules": [

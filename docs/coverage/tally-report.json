@@ -4,12 +4,12 @@
   "repo": "loot-rs",
   "results": true,
   "totals": {
-    "total": 78,
+    "total": 79,
     "missing": 2,
-    "implemented": 76,
-    "tagged": 76,
-    "passing": 76,
-    "covered": 75,
+    "implemented": 77,
+    "tagged": 77,
+    "passing": 77,
+    "covered": 76,
     "gated": 0,
     "not_applicable": 6,
     "deferred": 0
@@ -17,12 +17,12 @@
   "headline": {
     "title": "All areas",
     "counts": {
-      "total": 78,
+      "total": 79,
       "missing": 2,
-      "implemented": 76,
-      "tagged": 76,
-      "passing": 76,
-      "covered": 75,
+      "implemented": 77,
+      "tagged": 77,
+      "passing": 77,
+      "covered": 76,
       "gated": 0,
       "not_applicable": 6,
       "deferred": 0
@@ -315,12 +315,12 @@
       "id": "groups",
       "title": "Groups",
       "counts": {
-        "total": 8,
+        "total": 9,
         "missing": 0,
-        "implemented": 8,
-        "tagged": 8,
-        "passing": 8,
-        "covered": 8,
+        "implemented": 9,
+        "tagged": 9,
+        "passing": 9,
+        "covered": 9,
         "gated": 0,
         "not_applicable": 0,
         "deferred": 0
@@ -331,12 +331,12 @@
           "title": "Groups",
           "origin": "original",
           "counts": {
-            "total": 8,
+            "total": 9,
             "missing": 0,
-            "implemented": 8,
-            "tagged": 8,
-            "passing": 8,
-            "covered": 8,
+            "implemented": 9,
+            "tagged": 9,
+            "passing": 9,
+            "covered": 9,
             "gated": 0,
             "not_applicable": 0,
             "deferred": 0
@@ -451,6 +451,24 @@
               "state": "covered",
               "tests": [
                 "src/sort/minimal_tests.rs::one_plugin_that_loads_too_late_is_moved_alone_to_the_place_the_rule_needs"
+              ],
+              "platforms": {
+                "linux": true,
+                "macos": true,
+                "windows": true
+              }
+            },
+            {
+              "id": "groups.behaviour.master_partition",
+              "title": "Group order only within masters and within non-masters",
+              "origin": "original",
+              "state": "covered",
+              "tests": [
+                "src/api_tests.rs::a_master_in_a_later_group_is_no_dropped_group_rule_and_gets_no_note",
+                "src/check_tests.rs::a_master_in_a_later_group_loads_before_non_masters_without_a_group_note",
+                "src/check_tests.rs::group_order_is_still_checked_among_masters",
+                "src/check_tests.rs::group_order_is_still_checked_among_non_masters",
+                "src/check_tests.rs::masters_in_default_before_fixes_and_early_non_masters_get_no_group_note"
               ],
               "platforms": {
                 "linux": true,

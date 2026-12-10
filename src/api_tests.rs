@@ -1037,3 +1037,21 @@ fn copy_text_names_the_version_and_the_code_before_the_message() {
         ]
     );
 }
+
+#[test]
+fn a_master_in_a_later_group_is_no_dropped_group_rule_and_gets_no_note() {
+    covers(&[ids::groups::behaviour::MASTER_PARTITION]);
+    let dir = data(&["Main.esm", "Fix.esp", "Other.esp"]);
+    let yaml = r"
+groups:
+  - name: Fixes
+  - name: default
+    after: [Fixes]
+plugins:
+  - {name: 'Fix.esp', group: Fixes}
+";
+    let output = run(yaml, &dir, &["Fix.esp", "Other.esp", "Main.esm"]).expect("sorts");
+    assert_eq!(order(&output), ["Main.esm", "Fix.esp", "Other.esp"]);
+    assert_eq!(output.dropped_group_rules, []);
+    assert!(output.plugins.iter().all(|p| p.findings.is_empty()));
+}

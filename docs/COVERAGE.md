@@ -4,11 +4,11 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 
 | | Built | Has a test | Tested on some OSes | Tested on all OSes | Not built yet | Needs the game to test | Not needed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Total** | 76/78 | 76 | 76 | 75 | 2 | 0 | 6 |
+| **Total** | 77/79 | 77 | 77 | 76 | 2 | 0 | 6 |
 | **Condition language** | 17/17 | 17 | 17 | 17 | 0 | 0 | 0 |
 | Condition language (`conditions.language`) | 17/17 | 17 | 17 | 17 | 0 | 0 | 0 |
-| **Groups** | 8/8 | 8 | 8 | 8 | 0 | 0 | 0 |
-| Groups (`groups.behaviour`) | 8/8 | 8 | 8 | 8 | 0 | 0 | 0 |
+| **Groups** | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
+| Groups (`groups.behaviour`) | 9/9 | 9 | 9 | 9 | 0 | 0 | 0 |
 | **Load order input** | 5/7 | 5 | 5 | 5 | 2 | 0 | 0 |
 | Load order input (`load_order.input`) | 5/7 | 5 | 5 | 5 | 2 | 0 | 0 |
 | **Metadata file** | 22/22 | 22 | 22 | 22 | 0 | 0 | 0 |
@@ -56,6 +56,7 @@ Generated on main by tally from `catalogue/` (docs/TESTING.md, "Feature catalogu
 | Group order violation | `groups.behaviour.order_violation` | tested on all OSes | `src/check_tests.rs::a_group_that_loads_before_one_it_must_follow_is_a_soft_finding_by_default`, `tests/golden.rs::every_case_prints_what_its_golden_file_says` |
 | Sorting | `groups.behaviour.sorting` | tested on all OSes | `src/sort_tests.rs::groups_decide_the_relative_positions` |
 | Minimal-change sort (`SortMode::MinimalChange`) | `groups.behaviour.minimal_change` | tested on all OSes | `src/sort/minimal_tests.rs::one_plugin_that_loads_too_late_is_moved_alone_to_the_place_the_rule_needs` |
+| Group order only within masters and within non-masters | `groups.behaviour.master_partition` | tested on all OSes | `src/api_tests.rs::a_master_in_a_later_group_is_no_dropped_group_rule_and_gets_no_note`, `src/check_tests.rs::a_master_in_a_later_group_loads_before_non_masters_without_a_group_note`, `src/check_tests.rs::group_order_is_still_checked_among_masters`, `src/check_tests.rs::group_order_is_still_checked_among_non_masters`, `src/check_tests.rs::masters_in_default_before_fixes_and_early_non_masters_get_no_group_note` |
 
 ### Load order input (`load_order.input`)
 

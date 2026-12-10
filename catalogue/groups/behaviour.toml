@@ -57,3 +57,10 @@ status = "implemented"
 notes = "Not in libloot: keeps the given order and moves the fewest plugins that fix hard-constraint violations. Algorithm, guarantees and per-move reasons in API.md"
 origin = "ours"
 evidence = ["src/sort/minimal.rs"]
+
+[[item]]
+id = "master_partition"
+title = "Group order only within masters and within non-masters"
+status = "implemented"
+notes = "A plugin with the master flag loads before every plugin without it whatever their groups, so neither `sort` nor `check` reports a group relation between the two kinds, as LOOT does not"
+ref = ["libloot:sorting.graphs", "libloot:sorting.group_edges"]

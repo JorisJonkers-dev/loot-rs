@@ -57,6 +57,7 @@ Reference: https://loot-api.readthedocs.io (metadata syntax, condition strings).
 | Group order violation | supported | A note by default, a violation with `--strict-groups`; see [GROUPS.md](GROUPS.md) | `order_violation` |
 | Sorting | supported | See the Sorting section below | `sorting` |
 | Minimal-change sort (`SortMode::MinimalChange`) | supported | Not in libloot: keeps the given order and moves the fewest plugins that fix hard-constraint violations. Algorithm, guarantees and per-move reasons in API.md | `minimal_change` |
+| Group order only within masters and within non-masters | supported | A plugin with the master flag loads before every plugin without it whatever their groups, so neither `sort` nor `check` reports a group relation between the two kinds, as LOOT does not | `master_partition` |
 <!-- tally:end -->
 
 ## Sorting
