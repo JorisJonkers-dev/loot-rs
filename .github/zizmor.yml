@@ -1,0 +1,9 @@
+# zizmor configuration. JorisJonkers-dev/github-workflows is called at its major tag, which every
+# release of it moves (its VERSIONING.md), so its refs are tags; every other action stays pinned to
+# a commit.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "JorisJonkers-dev/github-workflows/*": ref-pin
+        "*": hash-pin
