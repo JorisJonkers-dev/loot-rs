@@ -46,6 +46,26 @@ exactly as LOOT's own sorter does ([docs/ORACLE.md](docs/ORACLE.md)).
 **[Download raul](https://github.com/JorisJonkers-dev/rauls-trusty-toolbox/releases/latest)**: loot-rs is built in.
 Written in Rust, it also works on its own, inside another program or from the command line ([docs/USAGE.md](docs/USAGE.md)).
 
+## Use as a crate
+
+```sh
+cargo add loot-rs
+```
+
+```rust
+let sorted = loot_rs::api::sort(load_order, masterlist, data_dir, options)?;
+```
+
+The contract and the semver policy are in [docs/API.md](docs/API.md). Cargo features:
+
+- `executable-versions` (on by default): `version()` and `product_version()` on executables and DLLs in masterlist
+  conditions, through `loot-condition-interpreter`. `default-features = false` leaves it out, and the masterlist items
+  that use it are then reported as unsupported.
+- `serde` (off by default): `Serialize` for the sort output, with the keys of `loot-rs sort --json`.
+
+`cargo install loot-rs` installs the command line program. The minimum Rust version is in `Cargo.toml`
+(`rust-version`).
+
 ## Learn more
 
 - [Using loot-rs](docs/USAGE.md): raul's Load order page, the library, the commands, what it does not do, downloads.
