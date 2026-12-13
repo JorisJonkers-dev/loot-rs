@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.11.2...v0.12.0) (2026-12-13)
+
+
+### Features
+
+* publish the library on crates.io from the release workflow ([#144](https://github.com/JorisJonkers-dev/loot-rs/issues/144)) ([2cad643](https://github.com/JorisJonkers-dev/loot-rs/commit/2cad643f11161ce88204d95f308edc3e558fae8d))
+
 ## [0.11.2](https://github.com/JorisJonkers-dev/loot-rs/compare/v0.11.1...v0.11.2) (2026-12-09)
 
 
