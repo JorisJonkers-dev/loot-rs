@@ -76,7 +76,7 @@ tasks:
     cmd: cargo deny check
 
   publish:dry-run:
-    desc: What the release workflow publishes, up to the upload (cargo publish --dry-run: package, verify build). Needs a clean tree
+    desc: What the release workflow publishes, up to the upload (cargo publish --dry-run, which packages and builds the package); needs a clean tree
     cmd: cargo publish --dry-run --locked --package loot-rs
 
   lint:actions:
