@@ -26,13 +26,11 @@ allow = [
     # esplugin, through loot-condition-interpreter, which is in the tree with the feature
     # `executable-versions` (a default feature). GPL-3.0 is this project's own licence, so it is compatible.
     "GPL-3.0",
+    # This crate's own licence. It is published on crates.io, so it is checked against this list like any other.
+    "GPL-3.0-only",
 ]
 confidence-threshold = 0.8
 exceptions = []
-
-# This crate is publish = false, so its own GPL-3.0-only is not checked against `allow`.
-[licenses.private]
-ignore = true
 
 [bans]
 multiple-versions = "warn"

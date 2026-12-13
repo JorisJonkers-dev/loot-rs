@@ -75,6 +75,10 @@ tasks:
     desc: Licences, bans, sources and advisories (deny.toml)
     cmd: cargo deny check
 
+  publish:dry-run:
+    desc: What the release workflow publishes, up to the upload (cargo publish --dry-run, which packages and builds the package); needs a clean tree
+    cmd: cargo publish --dry-run --locked --package loot-rs
+
   lint:actions:
     desc: actionlint and zizmor on every workflow
     cmds:
@@ -148,6 +152,7 @@ tasks:
       - task: limits
       - task: build
       - task: deny
+      - task: publish:dry-run
       - task: lint:actions
       - task: scripts
       - task: secrets

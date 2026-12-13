@@ -148,6 +148,11 @@ jobs:
       - name: Licences, bans, sources, advisories
         if: ${{ !cancelled() }}
         run: mise exec -- task deny
+      # What the release workflow publishes to crates.io, up to the upload, so a change cannot make the crate
+      # unpublishable (a path or git dependency, a missing field, a file outside the package).
+      - name: Publish dry run
+        if: ${{ !cancelled() }}
+        run: mise exec -- task publish:dry-run
 
   # loot-rs is linked into the Toolbox's raul on Linux, Windows and macOS (Toolbox ADR-0006), so it is built and
   # tested natively on Windows and macOS too (Apple silicon). Linux runs the full set above; this job lints and
